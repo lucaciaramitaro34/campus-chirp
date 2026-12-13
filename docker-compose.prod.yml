@@ -1,0 +1,26 @@
+services:
+  db:
+    build: ./services/postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-twitter}
+      APP_DB_USER: ${APP_DB_USER:?Set APP_DB_USER}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+    volumes:
+      # Set DB_DATA_DIR to the reviewed, compatible existing data directory.
+      - ${DB_DATA_DIR:-./postgres-data}:/var/lib/postgresql/data
+  web:
+    build: ./services/web
+    environment:
+      DATABASE_URL: postgresql://${APP_DB_USER}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-twitter}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      COOKIE_SECURE: "0"
+    depends_on:
+      - db
+  nginx:
+    build: ./services/nginx
+    ports:
+      - "15001:80"
+    depends_on:
+      - web

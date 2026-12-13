@@ -1,0 +1,30 @@
+services:
+  db:
+    build: ./services/postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-twitter}
+    volumes:
+      - dev-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  web:
+    build: ./services/web
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-twitter}
+      SECRET_KEY: ${SECRET_KEY:-dev-only-replace-me}
+    ports:
+      - "127.0.0.1:15000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./services/web:/app
+      - ./tests:/app/tests:ro
+      - ./scripts:/app/scripts:ro
+volumes:
+  dev-postgres-data:

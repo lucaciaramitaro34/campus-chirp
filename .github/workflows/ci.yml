@@ -1,0 +1,55 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: twitter
+      SECRET_KEY: ci-only-test-secret
+      TEST_DATABASE_MARKER: campus_chirp_disposable_test_v1
+      TEST_DATABASE_URL: postgresql://chirp_test:ci-test-password@db:5432/test_chirp
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build services
+        run: docker compose build
+
+      - name: Start development stack
+        run: docker compose up -d
+
+      - name: Wait for health endpoint
+        run: |
+          for i in $(seq 1 30); do
+            curl --fail http://localhost:15000/health && exit 0
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+
+      - name: Initialize isolated test database
+        run: |
+          docker compose exec -T db psql \
+            -U app -d twitter \
+            -v ON_ERROR_STOP=1 \
+            -v test_password=ci-test-password \
+            < scripts/setup_test_db.sql
+
+      - name: Run tests
+        run: |
+          docker compose exec -T \
+            -e DATABASE_URL="$TEST_DATABASE_URL" \
+            -e TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+            -e TEST_DATABASE_MARKER="$TEST_DATABASE_MARKER" \
+            web python -m pytest -v /app/tests
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down
